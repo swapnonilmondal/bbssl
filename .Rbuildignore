@@ -1,0 +1,6 @@
+^\.git$
+^\.github$
+^.*\.Rproj$
+^README\.Rmd$
+^\.gitignore$
+^CONTRIBUTING\.md$

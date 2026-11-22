@@ -1,0 +1,14 @@
+Package: bbssl
+Type: Package
+Title: Bayesian Bootstrap Spike-and-Slab LASSO
+Version: 0.1.0
+Authors@R: person("Swapnonil", "Mondal", role = c("aut", "cre"))
+Description: Generates independent approximate posterior draws for Gaussian
+    regression using a Bayesian bootstrap and a fixed-inclusion-weight
+    Spike-and-Slab LASSO prior with randomly jittered prior centers.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Imports: stats
+Suggests: testthat (>= 3.0.0)
+Config/testthat/edition: 3
+RoxygenNote: 7.3.2
