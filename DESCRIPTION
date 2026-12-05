@@ -1,16 +1,26 @@
 Package: bbssl
 Type: Package
 Title: Bayesian Bootstrap Spike-and-Slab LASSO
-Version: 0.1.0
-Authors@R: person("Swapnonil", "Mondal", role = c("aut", "cre"))
-Description: Generates independent approximate posterior draws for Gaussian
-    regression using a Bayesian bootstrap and a fixed-inclusion-weight
-    Spike-and-Slab LASSO prior with randomly jittered prior centers.
+Version: 0.1.1
+Authors@R: person("Swapnonil", "Mondal", role = c("aut", "cre"),
+    email = "swapnonil25@tamu.edu")
+Description: Provides variable selection and approximate uncertainty
+    quantification for Gaussian linear regression using the Bayesian
+    Bootstrap Spike-and-Slab LASSO with fixed error variance and fixed slab
+    probability. Independent bootstrap draws are obtained by optimizing
+    a Dirichlet-weighted likelihood with randomly jittered Laplace mixture
+    priors. A compiled coordinate-descent solver uses analytic derivative
+    brackets and safeguarded Newton steps. Standard methods summarize
+    coefficient draws, convergence and fitted conditional means, with
+    optional parallel fitting on macOS and Linux.
 License: MIT + file LICENSE
 Encoding: UTF-8
-LazyData: true
-Imports: Rcpp, stats
+URL: https://github.com/swapnonilmondal/bbssl
+BugReports: https://github.com/swapnonilmondal/bbssl/issues
+Imports: parallel, Rcpp, stats
 LinkingTo: Rcpp
 SystemRequirements: C++11
 NeedsCompilation: yes
+Suggests: testthat (>= 3.0.0)
+Config/testthat/edition: 3
 RoxygenNote: 7.3.2

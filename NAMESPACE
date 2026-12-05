@@ -1,5 +1,6 @@
 export(fit_bbssl)
 importFrom(Rcpp, evalCpp)
+importFrom(stats, coef, predict)
 S3method(coef,bbssl_fit)
 S3method(predict,bbssl_fit)
 S3method(print,bbssl_fit)

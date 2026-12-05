@@ -1,0 +1,106 @@
+# BB-SSL implementation guide
+
+## 1. Motivation and model
+
+For Gaussian linear regression, let
+
+$$y_i = b_0 + x_i^\top\beta + \varepsilon_i,\qquad \varepsilon_i\sim N(0,\sigma^2),$$
+
+where the error variance is treated as known. The goal is to regularize the coefficients and generate approximate uncertainty summaries without a Markov chain. The package accepts a vector `y` and a numeric matrix `X`; this shape matches the standard regression model and allows efficient numerical computation.
+
+For a coefficient $z$ and prior center $\mu$, the fixed-inclusion-weight spike-and-slab LASSO density is
+
+$$\pi(z\mid\mu,\theta)=(1-\theta)\frac{\lambda_0}{2}\exp(-\lambda_0|z-\mu|)+\theta\frac{\lambda_1}{2}\exp(-\lambda_1|z-\mu|),\qquad 0<\lambda_1<\lambda_0.$$
+
+The spike gives strong shrinkage near the center, while the slab penalizes large signals less severely. Here $\theta$ is the probability assigned to the slab component. In this package, it is fixed by the user. The rates determine the inverse scales of the Laplace distributions.
+
+## 2. Perturbation and optimization
+
+For replicate $b=1,\ldots,B$:
+
+1. Draw $g_i\sim\operatorname{Gamma}(\alpha,1)$ independently and set $w_i=n g_i/\sum_k g_k$. This is equivalent to drawing a symmetric Dirichlet vector and rescaling it to sum to $n$.
+2. Independently draw $\mu_j\sim\operatorname{Laplace}(0,\text{rate}=\lambda_0)$ for each predictor. A signed exponential random variable generates a Laplace draw.
+3. For the centered/scaled response and design (as requested), find a coordinate-descent solution of
+
+$$Q(\beta)=\frac{1}{2\sigma^2}\sum_{i=1}^n w_i(y_i^c-(x_i^*)^\top\beta)^2-\sum_{j=1}^{p}\log\pi(\beta_j\mid\mu_j,\theta).$$
+
+4. Transform the coefficient and prior center draws back to the original predictor scale. If an intercept is enabled, reconstruct its value from the unweighted means of the original response and predictors.
+5. Store the draw, number of optimization sweeps, and convergence flag.
+
+The independent perturbations produce independent optimization-based approximate draws conditional on the input data and fixed hyperparameters. The procedure is a fixed-$\theta$ variant; the random inclusion-probability model in the paper is outside the present implementation.
+
+## 3. Why the faster C++ solver works
+
+Holding all other coefficients fixed, the objective for coordinate $j$ is, up to a constant,
+
+$$q(z)=\tfrac12 A_jz^2-c_jz-\log\pi(z\mid\mu_j,\theta),$$
+
+where
+
+$$A_j=\frac{1}{\sigma^2}\sum_iw_i x_{ij}^{*2},\qquad c_j=\frac{1}{\sigma^2}\sum_i w_i x_{ij}^*\left(y_i^c-\sum_{k\ne j}x_{ik}^*\beta_k\right).$$
+
+Set $t=|z-\mu_j|$ and $d=|c_j-A_j\mu_j|$. The best direction from the prior center is the sign of $c_j-A_j\mu_j$. Define $\Delta=\lambda_0-\lambda_1$ and
+
+$$L=\log\frac{(1-\theta)\lambda_0}{\theta\lambda_1},\qquad s(t)=\frac{1}{1+\exp[-(L-\Delta t)]}.$$
+
+The derivative of the reduced objective for $t>0$ is
+
+$$q'(t)=A_jt-d+\lambda_1+\Delta s(t),$$
+
+and the second derivative is
+
+$$q''(t)=A_j-\Delta^2s(t)[1-s(t)].$$
+
+Because $s(t)$ is monotone, the curvature has at most two zeros. They can be calculated from the quadratic equation $s(1-s)=A_j/\Delta^2$. The solver searches the intervals with nonnegative curvature for derivative roots using safeguarded Newton steps and compares candidate minima with the cusp $t=0$. The search is bounded above by $(d-\lambda_1)/A_j$ when $d>\lambda_1$ and $A_j>0$. If $d\le\lambda_1$, the prior center is a coordinate minimum. This avoids the 81-point grid and local searches in the previous implementation.
+
+The C++ optimizer also stores a weighted residual $r_i=w_i(y_i^c-(x_i^*)^\top\beta)/\sigma^2$. When coefficient $\beta_j$ changes by $h$, update it by $r_i\leftarrow r_i-hw_i x_{ij}^*/\sigma^2$. This avoids reconstructing a complete fitted-value vector for each coefficient. Curvatures and derivative turning points are precomputed for each replicate.
+
+This numerical solver finds candidate minima for individual coordinates. The full spike-and-slab mixture objective need not be convex in the coefficient vector; coordinate descent can end at a local solution. Previous grid-based and new derivative-based implementations can give slightly different coefficient draws.
+
+## 4. Software design
+
+```mermaid
+flowchart TD
+    A["fit_bbssl(y, X, ...)"] --> B["Validate, center and scale data"]
+    B --> C["Generate weights and prior centers in R"]
+    C --> D["Optimize independent draws using Rcpp"]
+    D --> E["Return bbssl_fit list"]
+    E --> F["print, summary, coef, predict"]
+```
+
+The public R interface handles data, reproducible random draws, validation and object construction. Internal helpers separate Laplace sampling and the native optimizer call. Rcpp handles the computationally expensive coordinate updates. The S3 class lets users apply standard generics to a structured result instead of memorizing separate extraction functions. A matrix stores the homogeneous coefficient draws, and a list accommodates the different dimensions and types of diagnostics.
+
+The optional `cores` argument sends independent draws to forked R processes on macOS and Linux. The main process samples weights and prior centers before distributing the work, preserving their order and seeded inputs. Batches avoid keeping all weight vectors in memory for very large problems. The serial path is the default and works on all platforms.
+
+## 5. Repository files
+
+| File or directory | Purpose |
+| --- | --- |
+| `DESCRIPTION` | Package name, version, author, license, description, dependencies and compilation information. |
+| `NAMESPACE` | Public function exports, registered S3 methods, imports and native library registration. |
+| `bbssl.Rproj` | RStudio project configuration. |
+| `R/fit_bbssl.R` | Validates inputs, preprocesses data, generates perturbations, manages replicates and creates the fit object. |
+| `R/optimizer.R` | Internal Laplace sampling and the interface to the optimizer. |
+| `R/RcppExports.R` | R wrapper calling the registered C++ function. |
+| `R/methods.R` | S3 methods for printing, summarizing, extracting and predicting. |
+| `src/bbssl.cpp` | Rcpp coordinate-descent loop, weighted residual updates and convergence checks. |
+| `src/coordinate_solver.h` | Derivative-based one-dimensional optimization and stable prior computations. |
+| `src/RcppExports.cpp` | Native function wrapper and routine registration. |
+| `src/Makevars`, `src/Makevars.win` | C++ compilation configuration. |
+| `man/` | R help pages used by `?fit_bbssl` and the S3 method help commands. |
+| `tests/testthat/` | Existing tests for output shapes, reproducibility and invalid inputs. |
+| `.github/workflows/R-CMD-check.yaml` | Continuous integration workflow for automated package checks. |
+| `benchmarks/` | Reproducible standalone C++ performance comparison. |
+| `README.md`, `CONTRIBUTING.md`, `NEWS.md` | User guide, developer guide and release history. |
+| `LICENSE`, `LICENSE-MIT` | MIT license information and copyright. |
+| `.Rbuildignore`, `.gitignore` | Files to exclude from package builds or Git tracking. |
+
+## 6. Interpreting and validating the results
+
+- `beta` and `mu` contain columns corresponding to bootstrap draws. The returned quantities are back-transformed to the original predictor scale.
+- `summary(fit)` calculates means, standard deviations and empirical 2.5%/97.5% quantiles of those draws. These intervals are approximate, and their calibration should be assessed by simulation.
+- A selection frequency is the fraction of draws exceeding the specified absolute coefficient threshold; it is not an exact posterior probability of a latent slab indicator. The continuous jittered prior may produce small nonzero coefficients for inactive predictors.
+- `predict(fit, newdata)` returns fitted conditional-mean draws. Predictive observation intervals would additionally require Gaussian residual noise.
+- Convergence means that the maximum coefficient change falls below `tol * (1 + max(abs(beta)))` on the internal scale, before back-transformation. A flag of `FALSE` means the sweep limit was reached. Revisit convergence and settings rather than assuming such draws are reliable.
+
+The standalone C++ benchmark evaluates only the coordinate solver. Full R package installation, checks, and performance on macOS/Linux/Windows still require an R environment. The existing CI workflow is configured to run package checks after repository updates.

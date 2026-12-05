@@ -1,62 +1,157 @@
 # bbssl
 
-`bbssl` is a small research package for the Bayesian Bootstrap Spike-and-Slab
-LASSO (BB-SSL) method of Nie and Ročková (2023). Its coordinate-descent fitting
-core is implemented in Rcpp/C++ to reduce the overhead of repeatedly fitting
-the model across bootstrap draws. It generates independent
-pseudo-posterior coefficient draws by perturbing the Gaussian regression
-likelihood with Dirichlet weights and jittering the prior centers with
-spike-Laplace draws, then optimizing a Spike-and-Slab LASSO objective.
+**Bayesian Bootstrap Spike-and-Slab LASSO for R** | Version 0.1.1 (in development)
 
-## Important scope note
+`bbssl` is an R package for researchers and students who want to perform variable selection, coefficient estimation, and approximate uncertainty quantification in Gaussian linear regression. Given a response vector and a numeric predictor matrix, the package repeatedly fits a perturbed spike-and-slab LASSO objective and returns independent approximate posterior coefficient draws. The fitting algorithm uses Rcpp/C++ for speed and can distribute independent bootstrap fits across CPU cores on macOS and Linux.
 
-This first implementation conditions on a fixed slab probability `theta`.
-The paper's Algorithm 2 integrates over a random inclusion probability with a
-Beta prior. Thus, this package implements a fixed-`theta` BB-SSL variant and is
-not a complete reproduction of every algorithmic detail in the paper. The
-error variance `sigma2` is treated as known. Each draw uses a coordinate-wise
-optimizer with a grid-assisted one-dimensional search; convergence should be
-checked in `fit$converged`.
+## Installation
 
-## Install from source
+### From GitHub
+
+In an R session, install the development version:
+
+```r
+install.packages("remotes")
+remotes::install_github("swapnonilmondal/bbssl")
+library(bbssl)
+```
+
+This installs the version currently pushed to the GitHub repository. To install the downloaded source package directly, use the following instructions.
+
+### From a local copy
+
+Extract the ZIP file, then open `bbssl.Rproj` in RStudio. In the R console, with the package folder as the working directory, run:
 
 ```r
 install.packages("devtools")
-devtools::install("path/to/bbssl")
+devtools::install(".")
 ```
 
-## Example
+Alternatively, from Terminal, change into the extracted `bbssl` folder and run:
+
+```sh
+Rscript -e 'if (!requireNamespace("Rcpp", quietly = TRUE)) install.packages("Rcpp", repos = "https://cloud.r-project.org")'
+R CMD INSTALL .
+```
+
+The package uses compiled C++ code and requires Rcpp and a C++11 compiler. On macOS, install the Xcode Command Line Tools (`xcode-select --install`) if a compiler is not available. Windows source installations require the Rtools version appropriate for the installed R release.
+
+## Quick start
 
 ```r
 library(bbssl)
+
 set.seed(1)
-X <- matrix(rnorm(80), ncol = 4)
-y <- drop(X %*% c(1, 0, 0, -1)) + rnorm(20)
+n <- 100
+p <- 5
+X <- matrix(rnorm(n * p), nrow = n, ncol = p)
+colnames(X) <- paste0("x", 1:p)
+beta_true <- c(2, 0, -1.5, 0, 0)
+y <- drop(1 + X %*% beta_true + rnorm(n, sd = 1))
 
 fit <- fit_bbssl(
-  y, X,
-  sigma2 = 1,
-  lambda0 = 10,
-  lambda1 = 0.1,
-  theta = 0.5,
-  alpha = 1,
-  n_samples = 200,
-  seed = 42
+  y = y, X = X,
+  sigma2 = 1, lambda0 = 10, lambda1 = 0.1,
+  theta = 0.5, alpha = 1,
+  n_samples = 200, seed = 42
 )
 
-summary(fit)
-coef(fit)                 # coefficient draws
-predict(fit, X[1:3, ])     # fitted-value draws for three rows
+print(fit)                     # Dimensions and convergence information
+summary(fit)                   # Coefficient means, SDs, intervals and frequencies
+coef(fit)                      # Matrix of coefficient draws
+predict(fit, X[1:3, , drop = FALSE])  # Fitted-mean draws for three observations
+mean(fit$converged)            # Fraction of bootstrap optimizations that converged
 ```
 
-`alpha = 1` uses uniform Dirichlet weights. Choose `lambda0`, `lambda1`, and
-`theta` for the application; the paper discusses data-dependent choices of
-the weight concentration and prior settings. With `standardize = TRUE`, the
-predictor columns are centered (if an intercept is used) and scaled to have
-Euclidean norm `sqrt(n)`. `sigma2` is on the response's original scale.
+## User interface
+
+The main fitting function is:
+
+```r
+fit_bbssl(y, X, sigma2, lambda0, lambda1, theta = 0.5,
+          alpha = 1, n_samples = 200, intercept = TRUE,
+          standardize = TRUE, maxit = 500, tol = 1e-6,
+          seed = NULL, selection_threshold = 1e-8, cores = 1L)
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `y` | Finite numeric response vector of length `n`. |
+| `X` | Numeric `n` by `p` design matrix: observations are rows, predictors are columns. Numeric data frames are converted to matrices. |
+| `sigma2` | Known positive Gaussian error variance. |
+| `lambda0`, `lambda1` | Spike and slab Laplace rates, respectively. Require `lambda0 > lambda1 > 0`. A larger rate gives stronger shrinkage. |
+| `theta` | Fixed slab probability in (0, 1). |
+| `alpha` | Positive Dirichlet concentration controlling variability of bootstrap weights. `alpha = 1` gives a uniform distribution over the unit simplex before rescaling. |
+| `n_samples` | Number of independent bootstrap replicates, denoted by `B`. |
+| `intercept` | If `TRUE`, center the response and predictors and reconstruct an intercept after each fit. |
+| `standardize` | If `TRUE`, rescale predictor columns to have Euclidean norm `sqrt(n)`. |
+| `maxit`, `tol` | Maximum coordinate-descent sweeps and tolerance for changes in coefficients. |
+| `seed` | Optional random seed. The previous R random-number state is restored after a seeded call. |
+| `selection_threshold` | Absolute coefficient magnitude used to calculate selection frequencies on the original predictor scale. |
+| `cores` | Number of CPU processes for bootstrap fitting. Use `1L` on Windows or in an RStudio session; additional processes are supported when running R in a macOS/Linux terminal. |
+
+### Returned object and S3 methods
+
+`fit_bbssl()` returns an S3 list of class `bbssl_fit`. A matrix is appropriate for the draws because every column contains the same set of numeric coefficients. Keeping these matrices and diagnostics together in a list lets the user call familiar R generics on the fitted model.
+
+| Object or method | Returned value |
+| --- | --- |
+| `fit$beta` | `p` by `B` matrix on the original predictor scale. Predictors are rows; bootstrap draws are columns. |
+| `fit$intercept` | Length `B` intercept vector (zeros when `intercept = FALSE`). |
+| `fit$mu` | `p` by `B` matrix of prior center draws, on the original predictor scale. |
+| `fit$iterations`, `fit$converged` | Length `B` vectors: number of sweeps and convergence flag for each bootstrap fit. |
+| `print(fit)` | Brief model description, convergence counts, and selected predictors. |
+| `summary(fit)` | Data frame with one row per predictor, means, standard deviations, equal-tail 95% intervals, and threshold-based selection frequencies. |
+| `coef(fit)` | Coefficient draw matrix, with an additional intercept row when fitted. |
+| `predict(fit, newdata)` | Matrix of fitted conditional-mean draws (`nrow(newdata)` by `B`). No additional observation noise is simulated. |
+
+The field named `inclusion_probability` in `summary(fit)` is the fraction of draws for which `abs(beta_j) > selection_threshold`. It is a threshold-based diagnostic, not a sampled latent spike/slab indicator. With continuous jittered priors, a coefficient need not be exactly zero.
+
+## Statistical method
+
+The model is Gaussian regression. After optional centering and scaling, each bootstrap replicate draws observation weights from a rescaled symmetric Dirichlet distribution, draws independent spike-Laplace prior centers, and minimizes the weighted Gaussian loss plus the negative log of a two-component Laplace mixture prior. The slab component has rate `lambda1` and probability `theta`; the spike component has rate `lambda0` and probability `1 - theta`.
+
+The current implementation treats `sigma2` and `theta` as fixed. The paper's Algorithm 2 integrates over an inclusion probability with a Beta prior, so this is a fixed-`theta` variant of BB-SSL. It returns approximate draws obtained by optimization, not exact posterior samples from MCMC. Individual coordinate updates use the mixture objective; convergence of coordinate descent does not guarantee the global joint optimum for this nonconvex problem.
+
+For the mathematical objective, optimization method and code structure, read [the implementation guide](docs/implementation.md).
+
+## Performance and parallel fitting
+
+Version 0.1.1 replaces the earlier 81-point grid search with an analytic derivative bracket and safeguarded Newton solver. It also stores a weighted residual, avoids unnecessary coefficient updates, and supports independent parallel bootstrap fits. In the isolated C++ benchmark below, the new scalar solver was approximately 59 times faster than the previous C++ grid solver:
+
+| Solver (200,000 coordinate updates) | Elapsed time |
+| --- | ---: |
+| Previous Rcpp grid search | 0.985 s |
+| New derivative-based C++ solver | 0.0166 s |
+| Relative speed | 59.2x |
+
+In those benchmark cases, the new solver achieved an objective no higher than the old solver's within an absolute tolerance of `1e-8`. These are **coordinate solver timings**, not whole-package timings or a guaranteed speedup on every dataset. The benchmark source and reproduction instructions are in [benchmarks/](benchmarks/README.md).
+
+On macOS or Linux, start R from Terminal and use, for example:
+
+```r
+fit_parallel <- fit_bbssl(y, X, sigma2 = 1, lambda0 = 10, lambda1 = 0.1,
+                          n_samples = 200, seed = 42, cores = 4)
+```
+
+Random inputs are generated in the main process in the same order regardless of `cores`. Parallel fitting adds process overhead and consumes additional memory. For a small dataset, serial fitting may be faster. The package's default is `cores = 1L`.
+
+## Input validation and convergence
+
+The fitting function rejects missing or non-finite values, nonnumeric inputs, inconsistent dimensions, invalid prior rates or probabilities, and nonpositive iteration parameters. With standardization, constant columns after centering are rejected. Use `fit$converged` to identify any unconverged fits; if needed, increase `maxit` and inspect the model settings. The convergence flag uses the maximum coefficient change; it does not certify global optimality.
+
+## Development and continuous integration
+
+The repository includes an RStudio project file, Roxygen source documentation, rendered `.Rd` help files, Rcpp native registration, existing `testthat` tests, and a GitHub Actions workflow. The workflow is configured to run `R CMD check` on macOS, Linux, and Windows after pushes to `main` or `master` and on pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) for development commands and the [implementation guide](docs/implementation.md) for file-by-file explanations.
+
+**Current verification:** the standalone C++ coordinate solver compiled successfully and produced the benchmark above. The full version 0.1.1 R package and its existing test suite have not been run in the current development environment because R is unavailable; the CI workflow and a local R installation can perform those checks.
+
+## Remaining work
+
+The next steps are to complete installation and full-package checks, evaluate whole-fit performance and convergence on larger simulations, calibrate variable-selection thresholds, and extend the fixed-inclusion-weight implementation toward the paper's random-inclusion-probability method. A longer worked example or vignette should be added once the interface and statistical scope are finalized.
 
 ## Reference
 
-Nie, L. and Ročková, V. (2023). Bayesian Bootstrap Spike-and-Slab LASSO.
-*Journal of the American Statistical Association*, 118(543), 2013--2028.
-<https://doi.org/10.1080/01621459.2022.2025815>
+Nie, L. and Ročková, V. (2023). Bayesian Bootstrap Spike-and-Slab LASSO. *Journal of the American Statistical Association*, 118(543), 2013–2028. <https://doi.org/10.1080/01621459.2022.2025815>
+
+Author: Swapnonil Mondal. License: MIT.

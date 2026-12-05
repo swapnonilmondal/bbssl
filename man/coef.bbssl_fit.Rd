@@ -1,7 +1,11 @@
 \name{coef.bbssl_fit}
 \alias{coef.bbssl_fit}
-\title{Coefficients from a BB-SSL fit}
+\title{Extract coefficient draws from a BB-SSL fit}
 \usage{\method{coef}{bbssl_fit}(object, ...)}
-\arguments{\item{object}{A \code{bbssl_fit} object.}\item{...}{Ignored.}}
-\value{A coefficient matrix with draws in columns.}
-\description{Returns coefficient draws, including intercept draws when fitted.}
+\arguments{
+\item{object}{A fitted object of class \code{bbssl_fit}.}
+\item{...}{Additional arguments, currently ignored.}
+}
+\description{Extracts the full matrix of approximate posterior coefficient draws on the original predictor scale.}
+\value{A numeric matrix with one column per bootstrap draw and one row per predictor. An additional first row named \code{(Intercept)} is included when the model was fitted with an intercept.}
+\seealso{\code{\link{fit_bbssl}}, \code{\link{summary.bbssl_fit}}}

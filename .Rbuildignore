@@ -2,4 +2,8 @@
 ^\.github$
 ^.*\.Rproj$
 ^README\.Rmd$
-^\.Rproj\.user$
+^\.gitignore$
+^CONTRIBUTING\.md$
+^docs$
+^benchmarks$
+^LICENSE-MIT$

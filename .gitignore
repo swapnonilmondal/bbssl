@@ -6,3 +6,10 @@
 *.tar.gz
 *.html
 *.pdf
+
+# Compiled package and macOS files
+/src/*.o
+/src/*.so
+/src/*.dll
+/src/*.dylib
+.DS_Store

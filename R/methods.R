@@ -5,6 +5,7 @@
 #' @return A coefficient matrix with posterior draws in columns. An intercept
 #'   row is included when the model was fitted with an intercept.
 #' @export
+#' @importFrom stats coef
 coef.bbssl_fit <- function(object, ...) {
   ans <- object$beta
   if (object$intercept_enabled) {
@@ -17,8 +18,14 @@ coef.bbssl_fit <- function(object, ...) {
 #'
 #' @param object A `bbssl_fit` object.
 #' @param ... Ignored.
-#' @return A data frame with posterior means, standard deviations, equal-tail
-#'   95 percent intervals, and coefficient inclusion frequencies.
+#' @return A data frame with one row per predictor and approximate posterior
+#'   means, standard deviations, equal-tail 95 percent intervals, and
+#'   threshold-based coefficient inclusion frequencies.
+#' @details The inclusion frequency is the proportion of approximate draws
+#'   whose absolute coefficient exceeds `object$selection_threshold` on the
+#'   original scale. It is not a sampled latent inclusion indicator. The
+#'   summary excludes the intercept. Standard deviations are `NA` when only
+#'   one draw is available.
 #' @export
 summary.bbssl_fit <- function(object, ...) {
   draws <- object$beta
@@ -41,6 +48,9 @@ summary.bbssl_fit <- function(object, ...) {
 #' @param x A `bbssl_fit` object.
 #' @param ... Ignored.
 #' @return The object, invisibly.
+#' @details Prints the number of observations, predictors, draws and converged
+#'   fits, followed by predictors with a threshold-based inclusion frequency
+#'   of at least 0.5.
 #' @export
 print.bbssl_fit <- function(x, ...) {
   cat("Bayesian Bootstrap Spike-and-Slab LASSO fit\n")
@@ -59,11 +69,14 @@ print.bbssl_fit <- function(x, ...) {
 #'
 #' @param object A `bbssl_fit` object.
 #' @param newdata Numeric matrix or data frame of predictors, with the same
-#'   columns as the training design matrix.
+#'   columns as the training design matrix. If names are supplied, the
+#'   columns are reordered to match the fitted predictor names.
 #' @param ... Ignored.
-#' @return A matrix of fitted-value draws, with one column per pseudo-posterior
-#'   draw.
+#' @return A numeric matrix of fitted conditional-mean draws, with one row per
+#'   observation in `newdata` and one column per approximate posterior draw.
+#'   The returned values do not include new Gaussian residual noise.
 #' @export
+#' @importFrom stats predict
 predict.bbssl_fit <- function(object, newdata, ...) {
   newdata <- as.matrix(newdata)
   if (!is.numeric(newdata) || ncol(newdata) != object$p || any(!is.finite(newdata))) {

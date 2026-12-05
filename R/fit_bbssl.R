@@ -34,13 +34,32 @@
 #'   state is restored when fitting finishes.
 #' @param selection_threshold Absolute coefficient threshold used by
 #'   [summary.bbssl_fit()] to calculate inclusion frequencies.
+#' @param cores Number of CPU processes for independent bootstrap draws.
+#'   Defaults to one. On macOS and Linux, use more than one from an R
+#'   terminal to enable parallel fitting. Windows supports one process.
+#'   Random inputs are generated in the main process, so changing the
+#'   number of processes does not change the draws for a fixed seed.
 #'
-#' @return An object of class `bbssl_fit`, containing the coefficient draws,
-#'   intercept draws, convergence information, and preprocessing values.
+#' @details The optimizer uses derivative brackets and safeguarded Newton steps
+#'   to minimize the weighted SSL objective one coordinate at a time. Since the
+#'   joint objective is nonconvex, convergence is not a guarantee of a global
+#'   joint optimum. An intercept, when enabled, is reconstructed from the
+#'   original unweighted predictor and response means. Results are on the
+#'   original predictor scale. These are optimization-based approximate draws,
+#'   rather than posterior samples from MCMC.
+#' @return An S3 list of class `bbssl_fit`. The `beta` and `mu` fields are
+#'   `p` by `n_samples` matrices of coefficient draws and prior centers, with
+#'   predictors in rows and draws in columns. `intercept` contains one value per
+#'   draw (zero when disabled). `iterations` and `converged` record the sweep
+#'   count and convergence flag for each draw. The list also stores the model
+#'   settings, dimensions, preprocessing values, and original function call.
+#' @seealso [summary.bbssl_fit()], [coef.bbssl_fit()], [predict.bbssl_fit()]
 #' @references Nie, L. and Ro\u030ckov\u00e1, V. (2023). Bayesian Bootstrap
 #'   Spike-and-Slab LASSO. *Journal of the American Statistical Association*,
 #'   118(543), 2013--2028. doi:10.1080/01621459.2022.2025815.
 #' @export
+#' @useDynLib bbssl, .registration = TRUE
+#' @importFrom Rcpp evalCpp
 #' @examples
 #' set.seed(1)
 #' X <- matrix(rnorm(80), ncol = 4)
@@ -51,7 +70,8 @@
 fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
                       alpha = 1, n_samples = 200, intercept = TRUE,
                       standardize = TRUE, maxit = 500, tol = 1e-6,
-                      seed = NULL, selection_threshold = 1e-8) {
+                      seed = NULL, selection_threshold = 1e-8, cores = 1L) {
+  # Validate the model inputs before allocating matrices or generating draws.
   if (!is.numeric(y) || !is.null(dim(y)) || length(y) < 2L || any(!is.finite(y))) {
     stop("`y` must be a finite numeric vector of length at least 2.", call. = FALSE)
   }
@@ -90,7 +110,17 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
   if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed))) {
     stop("`seed` must be NULL or a finite numeric scalar.", call. = FALSE)
   }
+  if (!scalar_positive(cores) || cores > .Machine$integer.max ||
+      cores != floor(cores)) {
+    stop("`cores` must be a positive integer.", call. = FALSE)
+  }
+  cores <- min(as.integer(cores), as.integer(n_samples))
+  if (cores > 1L && .Platform$OS.type == "windows") {
+    stop("Parallel fitting on Windows requires `cores = 1` in this version.",
+         call. = FALSE)
+  }
 
+  # Use unweighted centering and, optionally, unit average squared column norms.
   n <- length(y)
   x_center <- if (intercept) colMeans(X) else rep(0, ncol(X))
   y_center <- if (intercept) mean(y) else 0
@@ -106,6 +136,8 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
     Xc <- sweep(Xc, 2L, x_scale, "*")
   }
 
+  # A user-supplied seed makes the perturbations reproducible without changing
+  # the caller's random-number stream.
   had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
   if (had_seed) old_seed <- get(".Random.seed", envir = .GlobalEnv)
   if (!is.null(seed)) {
@@ -117,6 +149,7 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
     set.seed(seed)
   }
 
+  # Store the predictors in rows and independent bootstrap draws in columns.
   p <- ncol(Xc)
   beta_draws <- matrix(0, p, n_samples,
                        dimnames = list(colnames(X), paste0("draw", seq_len(n_samples))))
@@ -125,18 +158,53 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
   iterations <- integer(n_samples)
   converged <- logical(n_samples)
 
-  for (b in seq_len(n_samples)) {
+  draw_inputs <- function() {
+    # Independent gamma draws, normalized to sum to n, give Dirichlet weights.
     g <- stats::rgamma(n, shape = alpha, rate = 1)
-    w <- n * g / sum(g)
-    mu <- .bbssl_rlaplace(p, rate = lambda0)
-    opt <- .bbssl_optimize(yc, Xc, w, sigma2, lambda0, lambda1,
-                           theta, mu, maxit, tol)
-    beta_orig <- opt$beta * x_scale
-    beta_draws[, b] <- beta_orig
-    mu_draws[, b] <- mu * x_scale
-    intercept_draws[b] <- y_center - sum(x_center * beta_orig)
-    iterations[b] <- opt$iterations
-    converged[b] <- opt$converged
+    total <- sum(g)
+    if (!is.finite(total) || total <= 0) {
+      stop("Could not normalize bootstrap weights; check `alpha`.", call. = FALSE)
+    }
+    list(weights = n * (g / total), mu = .bbssl_rlaplace(p, rate = lambda0))
+  }
+  optimize_draw <- function(input) {
+    # Each replicate is independent conditional on the data and settings.
+    opt <- .bbssl_optimize(yc, Xc, input$weights, sigma2, lambda0, lambda1,
+                           theta, input$mu, maxit, tol)
+    opt$mu <- input$mu
+    opt
+  }
+
+  # Generate random inputs in the original order before forking any workers.
+  # Limit the usual batch size to roughly 64 MiB of weights and prior centers.
+  # At least one draw per process is needed to keep all processes occupied.
+  batch_size <- if (cores == 1L) 1L else {
+    max(cores, min(n_samples, floor(64 * 1024^2 / (8 * (as.double(n) + p)))))
+  }
+  for (start in seq.int(1, n_samples, by = batch_size)) {
+    ids <- seq.int(start, min(n_samples, as.double(start) + batch_size - 1))
+    if (cores == 1L) {
+      results <- list(optimize_draw(draw_inputs()))
+    } else {
+      inputs <- lapply(ids, function(i) draw_inputs())
+      results <- parallel::mclapply(inputs, optimize_draw,
+                                    mc.cores = cores, mc.set.seed = FALSE,
+                                    mc.preschedule = TRUE)
+    }
+    for (k in seq_along(ids)) {
+      b <- ids[k]
+      opt <- results[[k]]
+      if (is.null(opt) || inherits(opt, "try-error")) {
+        stop("Bootstrap draw ", b, " failed: ", as.character(opt), call. = FALSE)
+      }
+      # Undo the predictor scaling and reconstruct the original-scale intercept.
+      beta_orig <- opt$beta * x_scale
+      beta_draws[, b] <- beta_orig
+      mu_draws[, b] <- opt$mu * x_scale
+      intercept_draws[b] <- y_center - sum(x_center * beta_orig)
+      iterations[b] <- opt$iterations
+      converged[b] <- opt$converged
+    }
   }
 
   structure(list(
