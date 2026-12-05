@@ -8,7 +8,9 @@ Description: Generates independent approximate posterior draws for Gaussian
     Spike-and-Slab LASSO prior with randomly jittered prior centers.
 License: MIT + file LICENSE
 Encoding: UTF-8
-Imports: stats
-Suggests: testthat (>= 3.0.0)
-Config/testthat/edition: 3
+LazyData: true
+Imports: Rcpp, stats
+LinkingTo: Rcpp
+SystemRequirements: C++11
+NeedsCompilation: yes
 RoxygenNote: 7.3.2
