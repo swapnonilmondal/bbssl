@@ -75,15 +75,3 @@ Then inspect the user guide in R:
 library(bbssl)
 vignette("bbssl-introduction", package = "bbssl")
 ```
-
-## Course submission checklist
-
-The source includes the computation, vignette, tests, substantial C++ code, S3
-constructor and validator, multiple registered methods, and documentation
-required by the STAT 600 final-package rubric. Installation, tests and vignette
-rendering passed on macOS for version 0.1.2; repeat the checks for version 0.1.3.
-Frequent, early commits are judged from the actual GitHub history: preserve the
-existing repository and make honest, descriptive commits. Proposal and update
-points, oral delivery and the ability to answer questions are awarded by the
-instructor. The accompanying [presentation notes](presentation-notes.md) can
-help prepare for the oral portion.
