@@ -88,7 +88,7 @@ fit_bbssl(y, X, sigma2, lambda0, lambda1, theta = 0.5,
 | `y` | Finite numeric response vector of length `n`. |
 | `X` | Numeric `n` by `p` design matrix: observations are rows, predictors are columns. Numeric data frames are converted to matrices. |
 | `sigma2` | Known positive Gaussian error variance. |
-| `lambda0`, `lambda1` | Spike and slab Laplace rates, respectively. Require `lambda0 > lambda1 > 0`. A larger rate gives stronger shrinkage. |
+| `lambda0`, `lambda1` | Spike and slab Laplace rates, respectively. Require `lambda0 >> lambda1 > 0`. A larger rate gives stronger shrinkage. |
 | `theta` | Fixed slab probability in (0, 1). |
 | `alpha` | Positive Dirichlet concentration controlling variability of bootstrap weights. `alpha = 1` gives a uniform distribution over the unit simplex before rescaling. |
 | `n_samples` | Number of independent bootstrap replicates, denoted by `B`. |
