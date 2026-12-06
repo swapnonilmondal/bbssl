@@ -1,6 +1,6 @@
 # bbssl
 
-**Bayesian Bootstrap Spike-and-Slab LASSO for R** | Version 0.1.1 (in development)
+**Bayesian Bootstrap Spike-and-Slab LASSO for R** | Version 0.1.2 (in development)
 
 `bbssl` is an R package for researchers and students who want to perform variable selection, coefficient estimation, and approximate uncertainty quantification in Gaussian linear regression. Given a response vector and a numeric predictor matrix, the package repeatedly fits a perturbed spike-and-slab LASSO objective and returns independent approximate posterior coefficient draws. The fitting algorithm uses Rcpp/C++ for speed and can distribute independent bootstrap fits across CPU cores on macOS and Linux.
 
@@ -12,7 +12,8 @@ In an R session, install the development version:
 
 ```r
 install.packages("remotes")
-remotes::install_github("swapnonilmondal/bbssl")
+remotes::install_github("swapnonilmondal/bbssl",
+                        dependencies = TRUE, build_vignettes = TRUE)
 library(bbssl)
 ```
 
@@ -24,7 +25,7 @@ Extract the ZIP file, then open `bbssl.Rproj` in RStudio. In the R console, with
 
 ```r
 install.packages("devtools")
-devtools::install(".")
+devtools::install(".", dependencies = TRUE, build_vignettes = TRUE)
 ```
 
 Alternatively, from Terminal, change into the extracted `bbssl` folder and run:
@@ -61,7 +62,15 @@ summary(fit)                   # Coefficient means, SDs, intervals and frequenci
 coef(fit)                      # Matrix of coefficient draws
 predict(fit, X[1:3, , drop = FALSE])  # Fitted-mean draws for three observations
 mean(fit$converged)            # Fraction of bootstrap optimizations that converged
+plot(fit)                      # Coefficient means and 95% intervals
+plot(fit, type = "selection")  # Threshold-based selection frequencies
 ```
+
+For a full worked simulation with three labeled plots, see
+[`vignettes/bbssl-introduction.Rmd`](vignettes/bbssl-introduction.Rmd).
+After installing the package with its vignette, open it with
+`vignette("bbssl-introduction", package = "bbssl")`. To render it from source,
+install `knitr` and `rmarkdown` and use `devtools::build_vignettes()`.
 
 ## User interface
 
@@ -83,16 +92,16 @@ fit_bbssl(y, X, sigma2, lambda0, lambda1, theta = 0.5,
 | `theta` | Fixed slab probability in (0, 1). |
 | `alpha` | Positive Dirichlet concentration controlling variability of bootstrap weights. `alpha = 1` gives a uniform distribution over the unit simplex before rescaling. |
 | `n_samples` | Number of independent bootstrap replicates, denoted by `B`. |
-| `intercept` | If `TRUE`, center the response and predictors and reconstruct an intercept after each fit. |
+| `intercept` | If `TRUE`, profile out an unpenalized intercept using the weighted response and predictor means in each bootstrap draw. |
 | `standardize` | If `TRUE`, rescale predictor columns to have Euclidean norm `sqrt(n)`. |
 | `maxit`, `tol` | Maximum coordinate-descent sweeps and tolerance for changes in coefficients. |
-| `seed` | Optional random seed. The previous R random-number state is restored after a seeded call. |
+| `seed` | Optional integer random seed. The previous R random-number state is restored after a seeded call. |
 | `selection_threshold` | Absolute coefficient magnitude used to calculate selection frequencies on the original predictor scale. |
 | `cores` | Number of CPU processes for bootstrap fitting. Use `1L` on Windows or in an RStudio session; additional processes are supported when running R in a macOS/Linux terminal. |
 
 ### Returned object and S3 methods
 
-`fit_bbssl()` returns an S3 list of class `bbssl_fit`. A matrix is appropriate for the draws because every column contains the same set of numeric coefficients. Keeping these matrices and diagnostics together in a list lets the user call familiar R generics on the fitted model.
+`fit_bbssl()` returns an S3 list of class `bbssl_fit`, created by `new_bbssl_fit()` and checked by `validate_bbssl_fit()` internally. A matrix is appropriate for the draws because every column contains the same set of numeric coefficients. Keeping these matrices and diagnostics together in a list lets the user call familiar R generics on the fitted model.
 
 | Object or method | Returned value |
 | --- | --- |
@@ -104,6 +113,8 @@ fit_bbssl(y, X, sigma2, lambda0, lambda1, theta = 0.5,
 | `summary(fit)` | Data frame with one row per predictor, means, standard deviations, equal-tail 95% intervals, and threshold-based selection frequencies. |
 | `coef(fit)` | Coefficient draw matrix, with an additional intercept row when fitted. |
 | `predict(fit, newdata)` | Matrix of fitted conditional-mean draws (`nrow(newdata)` by `B`). No additional observation noise is simulated. |
+| `plot(fit)` | Coefficient means and empirical equal-tail intervals (default 95%). |
+| `plot(fit, type = "selection")` | Threshold-based selection-frequency plot. |
 
 The field named `inclusion_probability` in `summary(fit)` is the fraction of draws for which `abs(beta_j) > selection_threshold`. It is a threshold-based diagnostic, not a sampled latent spike/slab indicator. With continuous jittered priors, a coefficient need not be exactly zero.
 
@@ -117,13 +128,13 @@ For the mathematical objective, optimization method and code structure, read [th
 
 ## Performance and parallel fitting
 
-Version 0.1.1 replaces the earlier 81-point grid search with an analytic derivative bracket and safeguarded Newton solver. It also stores a weighted residual, avoids unnecessary coefficient updates, and supports independent parallel bootstrap fits. In the isolated C++ benchmark below, the new scalar solver was approximately 59 times faster than the previous C++ grid solver:
+Version 0.1.1 replaced the earlier 81-point grid search with an analytic derivative bracket and safeguarded Newton solver. Version 0.1.2 also profiles out the weighted intercept in C++ while retaining incremental residual updates and parallel bootstrap fitting. In the most recent isolated C++ benchmark, the scalar solver was approximately 53 times faster than the previous C++ grid solver:
 
 | Solver (200,000 coordinate updates) | Elapsed time |
 | --- | ---: |
-| Previous Rcpp grid search | 0.985 s |
-| New derivative-based C++ solver | 0.0166 s |
-| Relative speed | 59.2x |
+| Previous Rcpp grid search | 0.951 s |
+| New derivative-based C++ solver | 0.0178 s |
+| Relative speed | 53.4x |
 
 In those benchmark cases, the new solver achieved an objective no higher than the old solver's within an absolute tolerance of `1e-8`. These are **coordinate solver timings**, not whole-package timings or a guaranteed speedup on every dataset. The benchmark source and reproduction instructions are in [benchmarks/](benchmarks/README.md).
 
@@ -142,13 +153,13 @@ The fitting function rejects missing or non-finite values, nonnumeric inputs, in
 
 ## Development and continuous integration
 
-The repository includes an RStudio project file, Roxygen source documentation, rendered `.Rd` help files, Rcpp native registration, existing `testthat` tests, and a GitHub Actions workflow. The workflow is configured to run `R CMD check` on macOS, Linux, and Windows after pushes to `main` or `master` and on pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) for development commands and the [implementation guide](docs/implementation.md) for file-by-file explanations.
+The repository includes an RStudio project file, Roxygen source documentation, `.Rd` help files, Rcpp native registration, a worked R Markdown vignette, an expanded `testthat` suite, and a GitHub Actions workflow. The workflow is configured to run `R CMD check` on macOS, Linux, and Windows after pushes to `main` or `master` and on pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) for development commands, the [implementation guide](docs/implementation.md) for file-by-file explanations, and [validation notes](docs/validation.md) for the current verification status.
 
-**Current verification:** the standalone C++ coordinate solver compiled successfully and produced the benchmark above. The full version 0.1.1 R package and its existing test suite have not been run in the current development environment because R is unavailable; the CI workflow and a local R installation can perform those checks.
+**Current verification:** the standalone C++ numerical core compiled and passed four independent objective/intercept scenarios, an iteration-limit check, and an invalid-weight check. The coordinate solver benchmark compiled and ran successfully. The R package installation, test suite and rendered vignette have not been run in the current development environment because R is unavailable; the CI workflow and a local R installation can perform those checks.
 
 ## Remaining work
 
-The next steps are to complete installation and full-package checks, evaluate whole-fit performance and convergence on larger simulations, calibrate variable-selection thresholds, and extend the fixed-inclusion-weight implementation toward the paper's random-inclusion-probability method. A longer worked example or vignette should be added once the interface and statistical scope are finalized.
+The next steps are to complete installation and full-package checks, evaluate whole-fit performance and convergence on larger simulations, calibrate variable-selection thresholds, and extend the fixed-inclusion-weight implementation toward the paper's random-inclusion-probability method.
 
 ## Reference
 

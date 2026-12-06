@@ -1,0 +1,207 @@
+---
+title: "Getting started with Bayesian Bootstrap Spike-and-Slab LASSO"
+author: "Swapnonil Mondal"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting started with Bayesian Bootstrap Spike-and-Slab LASSO}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7,
+                      fig.height = 4, fig.align = "center")
+```
+
+## Problem and statistical model
+
+Suppose we have many candidate predictors in a Gaussian regression model, and
+we want to shrink weak effects while retaining important signals and describing
+uncertainty about the fitted coefficients. The `bbssl` package implements a
+fixed-inclusion-probability version of the Bayesian Bootstrap Spike-and-Slab
+LASSO (BB-SSL) method of Nie and Ročková (2023).
+
+For observations $i=1,\ldots,n$, consider
+
+$$y_i = \beta_0 + x_i^\top\beta + \varepsilon_i,\qquad
+\varepsilon_i\sim N(0,\sigma^2).$$
+
+The spike-and-slab LASSO prior has density
+
+$$\pi(\beta_j\mid\mu_j,\theta)=
+(1-\theta)\frac{\lambda_0}{2}e^{-\lambda_0|\beta_j-\mu_j|}
++\theta\frac{\lambda_1}{2}e^{-\lambda_1|\beta_j-\mu_j|},$$
+
+with $0<\lambda_1<\lambda_0$. The spike rate $\lambda_0$ controls strong
+shrinkage near the prior center; the smaller slab rate $\lambda_1$ allows larger
+signals to be penalized less strongly. In each bootstrap draw, observation
+weights follow a rescaled symmetric Dirichlet distribution and prior centers
+are sampled independently from the spike Laplace distribution. The weighted
+Gaussian loss plus the negative log mixture prior is optimized in C++.
+
+This implementation treats $\sigma^2$ and the slab probability $\theta$ as
+known and fixed. It does not sample the random inclusion probability in
+Algorithm 2 of the original paper. The output consists of independent
+optimization-based approximate draws rather than exact posterior MCMC samples.
+
+## 1. Prepare a dataset
+
+Install the package from its repository or local source first (see the README),
+then load it. We simulate six predictors. The true coefficients of `x1` and
+`x3` are nonzero, and the remaining coefficients are zero. Since this is a
+simulation, both the true coefficients and error variance are known.
+
+```{r simulate}
+library(bbssl)
+set.seed(600)
+n <- 140
+p <- 6
+X <- matrix(rnorm(n * p), nrow = n, ncol = p)
+colnames(X) <- paste0("x", seq_len(p))
+beta_true <- c(2, 0, -1.5, 0, 0, 0)
+y <- drop(1 + X %*% beta_true + rnorm(n, sd = 1))
+dim(X)
+length(y)
+```
+
+A response is a numeric vector. A design matrix contains observations in rows
+and predictors in columns. The package checks dimensions, finite values,
+parameter ranges and column names. It rejects constant columns after centering
+when they cannot be standardized.
+
+## 2. Fit the model
+
+```{r fit}
+fit <- fit_bbssl(
+  y = y, X = X,
+  sigma2 = 1, lambda0 = 30, lambda1 = 0.2,
+  theta = 0.25, alpha = 1,
+  n_samples = 150, seed = 42,
+  selection_threshold = 0.15
+)
+print(fit)
+```
+
+Here `alpha = 1` gives a uniform distribution over the Dirichlet simplex before
+weights are rescaled to sum to `n`. The `seed` argument controls the random
+perturbations. The default intercept is profiled out within each draw using
+weighted means. Predictor standardization is undone before returning results.
+The chosen prior rates and selection threshold are illustrative; in an applied
+analysis they should be calibrated to the problem and predictive performance.
+
+## 3. Inspect the returned S3 object
+
+```{r shape}
+class(fit)
+dim(fit$beta)
+dim(coef(fit))
+head(summary(fit))
+```
+
+Each column of `fit$beta` is one approximate draw, and each row is one predictor.
+`coef(fit)` includes an additional intercept row when an intercept is fitted.
+The S3 object also stores prior centers and convergence information. The
+summary reports coefficient means, standard deviations, empirical equal-tail
+95% intervals, and a threshold-based selection frequency for each predictor.
+Compare the estimates with the known simulation truth:
+
+```{r comparison}
+s <- summary(fit)
+data.frame(term = s$term, truth = beta_true, estimate = round(s$mean, 3),
+           lower = round(s$lower_95, 3), upper = round(s$upper_95, 3))
+```
+
+## 4. Visualize coefficient uncertainty
+
+```{r intervals, fig.cap="Coefficient means and empirical 95% equal-tail intervals (maroon); blue crosses indicate the true simulated coefficients. The dashed line marks zero."}
+plot(fit, type = "interval",
+     xlim = range(0, beta_true, s$lower_95, s$upper_95))
+points(beta_true, rev(seq_len(p)), pch = 4, col = "#2166AC", lwd = 2)
+legend("bottomright", legend = c("Approximate mean", "Simulation truth"),
+       pch = c(19, 4), col = c("#500000", "#2166AC"), bty = "n")
+```
+
+Each horizontal line is an empirical equal-tail interval, and its maroon dot
+is the approximate posterior mean. Compare the large signals with the four
+zero coefficients and the blue crosses. The plot summarizes uncertainty under
+this fitted model, but one simulated dataset does not establish nominal 95%
+coverage; repeated simulations would be needed for that conclusion.
+
+## 5. Explore variable selection
+
+```{r selection, fig.cap="Threshold-based selection frequencies. The dashed vertical line marks the descriptive 0.5 selection rule."}
+plot(fit, type = "selection")
+```
+
+A frequency is the fraction of draws for which the coefficient magnitude exceeds
+`selection_threshold` (here 0.15 on the original scale). These frequencies
+help compare predictors but are not sampled posterior probabilities of a latent
+spike/slab indicator. The continuous jittered prior can generate small nonzero
+coefficients even for inactive predictors. Use the plot together with the
+intervals and domain knowledge rather than treating the threshold as universal.
+
+## 6. Predict and check convergence
+
+```{r predict}
+fitted_draws <- predict(fit, X)
+dim(fitted_draws)
+mean(fit$converged)
+range(fit$iterations)
+```
+
+The prediction matrix has one row per observation and a column per draw. These
+are conditional-mean predictions $x_i^\top\beta+\beta_0$, excluding new
+observation noise. The following scatter plot compares observed responses and
+fitted means on the training data. It is a descriptive fit check, not an
+out-of-sample performance estimate.
+
+```{r fitted, fig.cap="Training observations versus their mean fitted values; the dashed diagonal is the equality line."}
+fitted_mean <- rowMeans(fitted_draws)
+lims <- range(y, fitted_mean)
+plot(y, fitted_mean, xlim = lims, ylim = lims, asp = 1,
+     xlab = "Observed response", ylab = "Mean fitted response",
+     main = "Observed versus fitted", col = "#500000", pch = 19)
+abline(0, 1, lty = 2, col = "grey45")
+```
+
+Inspect `fit$converged` before interpreting intervals. A `FALSE` flag means the
+iteration limit was reached without satisfying the coefficient-change tolerance.
+Increasing `maxit` can help, but coordinate convergence does not prove global
+optimality of the nonconvex joint objective.
+
+## 7. Why C++ and parallel fitting?
+
+A bootstrap draw requires many repeated weighted coordinate updates. The
+compiled solver replaces a previous 81-point grid search with an analytic
+search over derivative brackets followed by safeguarded Newton steps. It also
+maintains residuals incrementally and precomputes coordinate curvatures. In the latest
+standalone comparison of 200,000 scalar coordinate problems, the old solver took
+0.951 seconds and the current derivative solver took 0.0178 seconds (about 53
+fold faster for that numerical kernel). The benchmark source is in the GitHub
+repository. It is not a whole-package timing result.
+
+Since independent draws do not depend on one another, macOS and Linux users can
+fit several draws simultaneously in an R terminal. The main process generates
+random inputs in the same order, so the seed is reproducible across core counts.
+Use the default single process on Windows or in RStudio.
+
+```{r parallel, eval=FALSE}
+fit_parallel <- fit_bbssl(y, X, sigma2 = 1, lambda0 = 30, lambda1 = 0.2,
+                          theta = 0.25, n_samples = 150, seed = 42,
+                          selection_threshold = 0.15, cores = 4)
+```
+
+## 8. Where to go next
+
+Use `?fit_bbssl` for an explanation of the arguments, `?plot.bbssl_fit` for the
+plotting methods, and the GitHub implementation guide for the mathematical
+objective and source-file layout. To assess interval calibration or variable
+selection accuracy, repeat the simulated experiment over independent datasets.
+Future extensions include estimating the unknown error variance and integrating
+over a random slab probability.
+
+## Reference
+
+Nie, L. and Ročková, V. (2023). Bayesian Bootstrap Spike-and-Slab LASSO.
+*Journal of the American Statistical Association*, 118(543), 2013–2028.
+<https://doi.org/10.1080/01621459.2022.2025815>

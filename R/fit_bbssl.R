@@ -13,7 +13,7 @@
 #' not a complete reproduction of the random-\eqn{\theta} algorithm.
 #'
 #' @param y Numeric response vector of length `n`.
-#' @param X Numeric `n` by `p` design matrix. If `intercept = TRUE`, columns
+#' @param X Numeric `n` by `p` design matrix or numeric data frame. If `intercept = TRUE`, columns
 #'   and response are centered internally. By default, columns are also
 #'   rescaled to have Euclidean norm `sqrt(n)`, matching the paper's
 #'   regression convention.
@@ -22,15 +22,15 @@
 #' @param lambda1 Slab Laplace rate.
 #' @param theta Fixed prior slab probability, strictly between zero and one.
 #' @param alpha Positive symmetric Dirichlet concentration for the observation
-#'   weights. The default `1` gives uniform Dirichlet weights.
+#'   weights. The default `1` gives a uniform distribution over the simplex.
 #' @param n_samples Number of independent pseudo-posterior draws.
 #' @param intercept Whether to center `y` and predictors and estimate an
-#'   intercept.
+#'   weighted intercept for each bootstrap draw.
 #' @param standardize Whether to rescale each centered predictor to norm
 #'   `sqrt(n)`.
 #' @param maxit Maximum coordinate-descent sweeps per draw.
 #' @param tol Convergence tolerance for the maximum coefficient change.
-#' @param seed Optional random seed. If supplied, the caller's random-number
+#' @param seed Optional integer random seed. If supplied, the caller's random-number
 #'   state is restored when fitting finishes.
 #' @param selection_threshold Absolute coefficient threshold used by
 #'   [summary.bbssl_fit()] to calculate inclusion frequencies.
@@ -43,8 +43,8 @@
 #' @details The optimizer uses derivative brackets and safeguarded Newton steps
 #'   to minimize the weighted SSL objective one coordinate at a time. Since the
 #'   joint objective is nonconvex, convergence is not a guarantee of a global
-#'   joint optimum. An intercept, when enabled, is reconstructed from the
-#'   original unweighted predictor and response means. Results are on the
+#'   joint optimum. An intercept, when enabled, is profiled out using the
+#'   replicate's weighted means. Results are on the
 #'   original predictor scale. These are optimization-based approximate draws,
 #'   rather than posterior samples from MCMC.
 #' @return An S3 list of class `bbssl_fit`. The `beta` and `mu` fields are
@@ -52,8 +52,9 @@
 #'   predictors in rows and draws in columns. `intercept` contains one value per
 #'   draw (zero when disabled). `iterations` and `converged` record the sweep
 #'   count and convergence flag for each draw. The list also stores the model
-#'   settings, dimensions, preprocessing values, and original function call.
-#' @seealso [summary.bbssl_fit()], [coef.bbssl_fit()], [predict.bbssl_fit()]
+#'   settings, dimensions, preprocessing values, CPU count and original call.
+#' @seealso [summary.bbssl_fit()], [coef.bbssl_fit()], [predict.bbssl_fit()],
+#'   [plot.bbssl_fit()]
 #' @references Nie, L. and Ro\u030ckov\u00e1, V. (2023). Bayesian Bootstrap
 #'   Spike-and-Slab LASSO. *Journal of the American Statistical Association*,
 #'   118(543), 2013--2028. doi:10.1080/01621459.2022.2025815.
@@ -71,9 +72,13 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
                       alpha = 1, n_samples = 200, intercept = TRUE,
                       standardize = TRUE, maxit = 500, tol = 1e-6,
                       seed = NULL, selection_threshold = 1e-8, cores = 1L) {
+  fit_call <- match.call()
   # Validate the model inputs before allocating matrices or generating draws.
   if (!is.numeric(y) || !is.null(dim(y)) || length(y) < 2L || any(!is.finite(y))) {
     stop("`y` must be a finite numeric vector of length at least 2.", call. = FALSE)
+  }
+  if (!is.matrix(X) && !is.data.frame(X)) {
+    stop("`X` must be a numeric matrix or data frame.", call. = FALSE)
   }
   X <- as.matrix(X)
   if (!is.numeric(X) || length(dim(X)) != 2L || nrow(X) != length(y) ||
@@ -81,8 +86,10 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
     stop("`X` must be a finite numeric matrix with nrow(X) = length(y) and at least one column.",
          call. = FALSE)
   }
-  if (anyDuplicated(colnames(X))) stop("Column names in `X` must be unique.", call. = FALSE)
   if (is.null(colnames(X))) colnames(X) <- paste0("x", seq_len(ncol(X)))
+  if (anyNA(colnames(X)) || any(!nzchar(colnames(X))) || anyDuplicated(colnames(X))) {
+    stop("Column names in `X` must be nonempty and unique.", call. = FALSE)
+  }
   scalar_positive <- function(z) is.numeric(z) && length(z) == 1L && is.finite(z) && z > 0
   if (!scalar_positive(sigma2)) stop("`sigma2` must be a positive finite scalar.", call. = FALSE)
   if (!scalar_positive(lambda1) || !scalar_positive(lambda0) || lambda0 <= lambda1) {
@@ -92,10 +99,13 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
     stop("`theta` must lie strictly between 0 and 1.", call. = FALSE)
   }
   if (!scalar_positive(alpha)) stop("`alpha` must be positive.", call. = FALSE)
-  if (!scalar_positive(n_samples) || n_samples != as.integer(n_samples)) {
+  positive_integer <- function(z) {
+    scalar_positive(z) && z <= .Machine$integer.max && z == floor(z)
+  }
+  if (!positive_integer(n_samples)) {
     stop("`n_samples` must be a positive integer.", call. = FALSE)
   }
-  if (!scalar_positive(maxit) || maxit != as.integer(maxit)) {
+  if (!positive_integer(maxit)) {
     stop("`maxit` must be a positive integer.", call. = FALSE)
   }
   if (!scalar_positive(tol)) stop("`tol` must be positive.", call. = FALSE)
@@ -107,11 +117,11 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
       !is.finite(selection_threshold) || selection_threshold < 0) {
     stop("`selection_threshold` must be a finite nonnegative scalar.", call. = FALSE)
   }
-  if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed))) {
-    stop("`seed` must be NULL or a finite numeric scalar.", call. = FALSE)
+  if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L ||
+      !is.finite(seed) || abs(seed) > .Machine$integer.max || seed != floor(seed))) {
+    stop("`seed` must be NULL or an integer in the R seed range.", call. = FALSE)
   }
-  if (!scalar_positive(cores) || cores > .Machine$integer.max ||
-      cores != floor(cores)) {
+  if (!positive_integer(cores)) {
     stop("`cores` must be a positive integer.", call. = FALSE)
   }
   cores <- min(as.integer(cores), as.integer(n_samples))
@@ -127,8 +137,14 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
   Xc <- sweep(X, 2L, x_center, "-")
   yc <- y - y_center
   x_scale <- rep(1, ncol(X))
+  if (any(!is.finite(Xc)) || any(!is.finite(yc))) {
+    stop("Non-finite centered data; check the scale of your inputs.", call. = FALSE)
+  }
   if (standardize) {
     norms <- sqrt(colSums(Xc^2))
+    if (any(!is.finite(norms))) {
+      stop("Non-finite predictor norms; rescale the input columns.", call. = FALSE)
+    }
     if (any(norms <= .Machine$double.eps)) {
       stop("Cannot standardize a constant or zero-variance column in `X`.", call. = FALSE)
     }
@@ -170,7 +186,7 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
   optimize_draw <- function(input) {
     # Each replicate is independent conditional on the data and settings.
     opt <- .bbssl_optimize(yc, Xc, input$weights, sigma2, lambda0, lambda1,
-                           theta, input$mu, maxit, tol)
+                           theta, input$mu, maxit, tol, intercept = intercept)
     opt$mu <- input$mu
     opt
   }
@@ -201,13 +217,13 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
       beta_orig <- opt$beta * x_scale
       beta_draws[, b] <- beta_orig
       mu_draws[, b] <- opt$mu * x_scale
-      intercept_draws[b] <- y_center - sum(x_center * beta_orig)
+      intercept_draws[b] <- y_center + opt$intercept - sum(x_center * beta_orig)
       iterations[b] <- opt$iterations
       converged[b] <- opt$converged
     }
   }
 
-  structure(list(
+  new_bbssl_fit(
     beta = beta_draws,
     intercept = intercept_draws,
     mu = mu_draws,
@@ -218,14 +234,13 @@ fit_bbssl <- function(y, X, sigma2, lambda0, lambda1, theta = 0.5,
     lambda1 = lambda1,
     theta = theta,
     alpha = alpha,
-    n_samples = as.integer(n_samples),
     n = n,
-    p = p,
     intercept_enabled = intercept,
     x_center = x_center,
     x_scale = x_scale,
     y_center = y_center,
     selection_threshold = selection_threshold,
-    call = match.call()
-  ), class = "bbssl_fit")
+    cores = cores,
+    call = fit_call
+  )
 }

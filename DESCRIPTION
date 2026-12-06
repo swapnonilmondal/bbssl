@@ -1,7 +1,7 @@
 Package: bbssl
 Type: Package
 Title: Bayesian Bootstrap Spike-and-Slab LASSO
-Version: 0.1.1
+Version: 0.1.2
 Authors@R: person("Swapnonil", "Mondal", role = c("aut", "cre"),
     email = "swapnonil25@tamu.edu")
 Description: Provides variable selection and approximate uncertainty
@@ -11,16 +11,17 @@ Description: Provides variable selection and approximate uncertainty
     a Dirichlet-weighted likelihood with randomly jittered Laplace mixture
     priors. A compiled coordinate-descent solver uses analytic derivative
     brackets and safeguarded Newton steps. Standard methods summarize
-    coefficient draws, convergence and fitted conditional means, with
+    coefficient draws, convergence, fitted conditional means, and plots, with
     optional parallel fitting on macOS and Linux.
 License: MIT + file LICENSE
 Encoding: UTF-8
 URL: https://github.com/swapnonilmondal/bbssl
 BugReports: https://github.com/swapnonilmondal/bbssl/issues
-Imports: parallel, Rcpp, stats
+Imports: graphics, parallel, Rcpp, stats
 LinkingTo: Rcpp
 SystemRequirements: C++11
 NeedsCompilation: yes
-Suggests: testthat (>= 3.0.0)
+Suggests: knitr, rmarkdown, testthat (>= 3.0.0)
+VignetteBuilder: knitr
 Config/testthat/edition: 3
 RoxygenNote: 7.3.2

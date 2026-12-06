@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: r-lib/actions/setup-pandoc@v2
+
       - uses: r-lib/actions/setup-r@v2
         with:
           r-version: ${{ matrix.config.r }}
@@ -34,5 +36,11 @@ jobs:
         with:
           extra-packages: any::rcmdcheck
           needs: check
+
+      - name: Check standalone C++ numerical core
+        if: runner.os == 'Linux'
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -pedantic benchmarks/check_fit_core.cpp -o /tmp/bbssl-core-check
+          /tmp/bbssl-core-check
 
       - uses: r-lib/actions/check-r-package@v2

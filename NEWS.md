@@ -1,3 +1,12 @@
+# bbssl 0.1.2
+
+- Add a formal R Markdown vignette with a reproducible simulation, coefficient interval plot, selection-frequency plot, and observed-versus-fitted plot.
+- Introduce internal `new_bbssl_fit()` and `validate_bbssl_fit()` functions and a registered, documented `plot.bbssl_fit()` S3 method.
+- Profile the unpenalized intercept using the replicate's weighted means. This corrects the previous unweighted intercept reconstruction, so fitted draws can differ from version 0.1.1 when `intercept = TRUE`.
+- Separate the numerical C++ core from its Rcpp wrapper so it can be checked independently; retain the fast derivative-based coordinate solver.
+- Expand numerical, compatibility, reproducibility, class, prediction and plot tests. Add Pandoc setup and a standalone C++ core check to CI.
+- Clarify package documentation and include validation and oral-presentation preparation notes.
+
 # bbssl 0.1.1
 
 - Replace the 81-point grid search with a derivative-based C++ coordinate solver using safeguarded Newton steps.

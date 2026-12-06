@@ -5,7 +5,7 @@
 Open `bbssl.Rproj` in RStudio or start R from the repository root. Install the R development dependencies with:
 
 ```r
-install.packages(c("Rcpp", "devtools", "roxygen2", "testthat"))
+install.packages(c("Rcpp", "devtools", "roxygen2", "testthat", "knitr", "rmarkdown"))
 ```
 
 A source installation needs a C++ compiler. On macOS, the Xcode Command Line Tools provide a compiler; on Windows, use the Rtools version for your R release.
@@ -24,6 +24,7 @@ Rcpp::compileAttributes()
 devtools::document()
 devtools::load_all()
 devtools::test()
+devtools::build_vignettes()
 devtools::check()
 ```
 
@@ -31,10 +32,10 @@ For command-line checks, from the directory containing the `bbssl` package folde
 
 ```sh
 R CMD build bbssl
-R CMD check bbssl_0.1.1.tar.gz
+R CMD check bbssl_0.1.2.tar.gz
 ```
 
-The GitHub Actions workflow runs package checks on macOS, Linux and Windows after pushes to `main` or `master` and on pull requests. Local checks help identify issues before a commit is pushed. The existing test suite covers basic output shapes, seeded reproducibility and input validation. For new functionality, add focused tests that demonstrate the expected behavior.
+The GitHub Actions workflow runs package checks on macOS, Linux and Windows after pushes to `main` or `master` and on pull requests. Local checks help identify issues before a commit is pushed. The test suite covers input validation, the S3 constructor and validator, all public methods, seeded reproducibility, weighted intercepts, scale transformations, native argument checks and coordinate objectives. The standalone C++ numerical checks can also be run without R (see `benchmarks/README.md`). For new functionality, add focused tests that demonstrate the expected behavior.
 
 Keep the R interface simple, use clear names and explain decisions in comments, especially optimization and numerical stability. Include descriptive commit messages, for example `Replace grid search with derivative-based solver` or `Clarify coefficient draw dimensions in documentation`.
 
