@@ -157,10 +157,6 @@ The repository includes an RStudio project file, Roxygen source documentation, `
 
 **Current verification:** the standalone C++ numerical core and benchmark passed. Version 0.1.2 was then checked on an Apple Silicon Mac with R 4.6.1: installation, loading, tests, examples, S3 consistency and vignette rendering succeeded. The check reported zero errors, two documentation warnings from one invalid Rd macro, and one note about the obsolete C++11 standard request. Version 0.1.3 corrects both causes without changing the numerical algorithms or public interface; a repeat package check is required to confirm a clean result.
 
-## Remaining work
-
-The next steps are to complete installation and full-package checks, evaluate whole-fit performance and convergence on larger simulations, calibrate variable-selection thresholds, and extend the fixed-inclusion-weight implementation toward the paper's random-inclusion-probability method.
-
 ## Reference
 
 Nie, L. and Ročková, V. (2023). Bayesian Bootstrap Spike-and-Slab LASSO. *Journal of the American Statistical Association*, 118(543), 2013–2028. <https://doi.org/10.1080/01621459.2022.2025815>
