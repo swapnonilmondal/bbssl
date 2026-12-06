@@ -157,7 +157,8 @@ The repository includes an RStudio project file, Roxygen source documentation, `
 
 **Current verification:** the standalone C++ numerical core compiled and passed four independent objective/intercept scenarios, an iteration-limit check, and an invalid-weight check. The coordinate solver benchmark compiled and ran successfully. The R package installation, test suite and rendered vignette have not been run in the current development environment because R is unavailable; the CI workflow and a local R installation can perform those checks.
 
-<<!--## Remaining work
+<!--
+## Remaining work
 
 The next steps are to complete installation and full-package checks, evaluate whole-fit performance and convergence on larger simulations, calibrate variable-selection thresholds, and extend the fixed-inclusion-weight implementation toward the paper's random-inclusion-probability method.
 -->
