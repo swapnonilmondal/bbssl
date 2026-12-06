@@ -1,6 +1,6 @@
 # bbssl
 
-**Bayesian Bootstrap Spike-and-Slab LASSO for R** | Version 0.1.2 (in development)
+**Bayesian Bootstrap Spike-and-Slab LASSO for R** | Version 0.1.3
 
 `bbssl` is an R package for researchers and students who want to perform variable selection, coefficient estimation, and approximate uncertainty quantification in Gaussian linear regression. Given a response vector and a numeric predictor matrix, the package repeatedly fits a perturbed spike-and-slab LASSO objective and returns independent approximate posterior coefficient draws. The fitting algorithm uses Rcpp/C++ for speed and can distribute independent bootstrap fits across CPU cores on macOS and Linux.
 
@@ -35,7 +35,7 @@ Rscript -e 'if (!requireNamespace("Rcpp", quietly = TRUE)) install.packages("Rcp
 R CMD INSTALL .
 ```
 
-The package uses compiled C++ code and requires Rcpp and a C++11 compiler. On macOS, install the Xcode Command Line Tools (`xcode-select --install`) if a compiler is not available. Windows source installations require the Rtools version appropriate for the installed R release.
+The package uses compiled C++ code and requires Rcpp and a compiler compatible with the installed R release. It uses R's default C++ standard. On macOS, install the Xcode Command Line Tools (`xcode-select --install`) if a compiler is not available. Windows source installations require the Rtools version appropriate for the installed R release.
 
 ## Quick start
 
@@ -155,13 +155,11 @@ The fitting function rejects missing or non-finite values, nonnumeric inputs, in
 
 The repository includes an RStudio project file, Roxygen source documentation, `.Rd` help files, Rcpp native registration, a worked R Markdown vignette, an expanded `testthat` suite, and a GitHub Actions workflow. The workflow is configured to run `R CMD check` on macOS, Linux, and Windows after pushes to `main` or `master` and on pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) for development commands, the [implementation guide](docs/implementation.md) for file-by-file explanations, and [validation notes](docs/validation.md) for the current verification status.
 
-**Current verification:** the standalone C++ numerical core compiled and passed four independent objective/intercept scenarios, an iteration-limit check, and an invalid-weight check. The coordinate solver benchmark compiled and ran successfully. The R package installation, test suite and rendered vignette have not been run in the current development environment because R is unavailable; the CI workflow and a local R installation can perform those checks.
+**Current verification:** the standalone C++ numerical core and benchmark passed. Version 0.1.2 was then checked on an Apple Silicon Mac with R 4.6.1: installation, loading, tests, examples, S3 consistency and vignette rendering succeeded. The check reported zero errors, two documentation warnings from one invalid Rd macro, and one note about the obsolete C++11 standard request. Version 0.1.3 corrects both causes without changing the numerical algorithms or public interface; a repeat package check is required to confirm a clean result.
 
-<!--
 ## Remaining work
 
 The next steps are to complete installation and full-package checks, evaluate whole-fit performance and convergence on larger simulations, calibrate variable-selection thresholds, and extend the fixed-inclusion-weight implementation toward the paper's random-inclusion-probability method.
--->
 
 ## Reference
 

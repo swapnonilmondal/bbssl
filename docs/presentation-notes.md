@@ -1,7 +1,7 @@
 # STAT 600 presentation preparation notes
 
 Use these notes to prepare a roughly 10-minute presentation with time for
-questions. They describe the package as implemented in version 0.1.2. The
+questions. They describe the package as implemented in version 0.1.3. The
 presentation should show actual checked results when available and identify
 any remaining verification work.
 
@@ -57,9 +57,11 @@ at most two points, so the optimizer can find candidate minima without an
 81-point grid. Show the benchmark table (0.951 versus 0.0178 seconds on
 200,000 coordinate problems, about 53x for the kernel), and explain that it
 is not a whole-package speedup. The full numerical core passed four
-objective/intercept checks and invalid-weight/iteration-limit checks. The
-R package tests and vignette must actually be run before reporting their
-results. Briefly mention the S3 constructor, plotting method and CI.
+objective/intercept checks and invalid-weight/iteration-limit checks. On the
+author's Mac, version 0.1.2 installed and passed its tests, examples and vignette
+build with zero errors, two documentation warnings and one C++ standard note.
+Version 0.1.3 corrects the reported causes; repeat the check before reporting a
+clean result. Briefly mention the S3 constructor, plotting method and CI.
 
 ## Questions to practice
 

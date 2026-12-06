@@ -55,7 +55,7 @@
 #'   settings, dimensions, preprocessing values, CPU count and original call.
 #' @seealso [summary.bbssl_fit()], [coef.bbssl_fit()], [predict.bbssl_fit()],
 #'   [plot.bbssl_fit()]
-#' @references Nie, L. and Ro\u030ckov\u00e1, V. (2023). Bayesian Bootstrap
+#' @references Nie, L. and Rockova, V. (2023). Bayesian Bootstrap
 #'   Spike-and-Slab LASSO. *Journal of the American Statistical Association*,
 #'   118(543), 2013--2028. doi:10.1080/01621459.2022.2025815.
 #' @export

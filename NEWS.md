@@ -1,3 +1,9 @@
+# bbssl 0.1.3
+
+- Correct an invalid documentation macro in the paper reference.
+- Use R's default C++ standard instead of requesting the obsolete C++11 standard, for compatibility with R 4.6.
+- Record the successful installation, tests and vignette build in the version 0.1.2 macOS package check, and the remaining warnings and note addressed by this release.
+
 # bbssl 0.1.2
 
 - Add a formal R Markdown vignette with a reproducible simulation, coefficient interval plot, selection-frequency plot, and observed-versus-fitted plot.

@@ -32,7 +32,7 @@ For command-line checks, from the directory containing the `bbssl` package folde
 
 ```sh
 R CMD build bbssl
-R CMD check bbssl_0.1.2.tar.gz
+R CMD check bbssl_0.1.3.tar.gz
 ```
 
 The GitHub Actions workflow runs package checks on macOS, Linux and Windows after pushes to `main` or `master` and on pull requests. Local checks help identify issues before a commit is pushed. The test suite covers input validation, the S3 constructor and validator, all public methods, seeded reproducibility, weighted intercepts, scale transformations, native argument checks and coordinate objectives. The standalone C++ numerical checks can also be run without R (see `benchmarks/README.md`). For new functionality, add focused tests that demonstrate the expected behavior.

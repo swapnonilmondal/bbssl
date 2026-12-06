@@ -62,5 +62,6 @@ Largest gain: 2.6083e-05
 
 The earlier 59.2x and current 53.4x measurements are for the same scalar
 optimization kernel; differences in timing are expected. The full R package
-and the R `testthat` suite still require R to verify installation and the R
-interface.
+and the R `testthat` suite subsequently passed installation and testing on the
+author's Mac with R 4.6.1 for version 0.1.2. See `docs/validation.md` for the
+package-check results and the remaining verification of the patch release.

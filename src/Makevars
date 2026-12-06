@@ -1,1 +1,1 @@
-CXX_STD = CXX11
+# Use the default C++ standard selected by R's build toolchain.

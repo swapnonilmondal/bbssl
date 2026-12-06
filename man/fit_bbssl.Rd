@@ -60,7 +60,7 @@ An S3 list of class \code{bbssl_fit} containing:
 }
 \seealso{\code{\link{summary.bbssl_fit}}, \code{\link{coef.bbssl_fit}},
 \code{\link{print.bbssl_fit}}, \code{\link{predict.bbssl_fit}}, \code{\link{plot.bbssl_fit}}}
-\references{Nie, L. and Ro\v{c}kov\'a, V. (2023). Bayesian Bootstrap Spike-and-Slab LASSO. Journal of the American Statistical Association, 118(543), 2013--2028. doi:10.1080/01621459.2022.2025815.}
+\references{Nie, L. and Ročková, V. (2023). Bayesian Bootstrap Spike-and-Slab LASSO. Journal of the American Statistical Association, 118(543), 2013--2028. doi:10.1080/01621459.2022.2025815.}
 \examples{
 set.seed(1)
 X <- matrix(rnorm(80), ncol = 4)

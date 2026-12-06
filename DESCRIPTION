@@ -1,7 +1,7 @@
 Package: bbssl
 Type: Package
 Title: Bayesian Bootstrap Spike-and-Slab LASSO
-Version: 0.1.2
+Version: 0.1.3
 Authors@R: person("Swapnonil", "Mondal", role = c("aut", "cre"),
     email = "swapnonil25@tamu.edu")
 Description: Provides variable selection and approximate uncertainty
@@ -19,7 +19,6 @@ URL: https://github.com/swapnonilmondal/bbssl
 BugReports: https://github.com/swapnonilmondal/bbssl/issues
 Imports: graphics, parallel, Rcpp, stats
 LinkingTo: Rcpp
-SystemRequirements: C++11
 NeedsCompilation: yes
 Suggests: knitr, rmarkdown, testthat (>= 3.0.0)
 VignetteBuilder: knitr

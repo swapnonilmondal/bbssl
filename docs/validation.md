@@ -1,4 +1,4 @@
-# Validation and reproducibility (v0.1.2)
+# Validation and reproducibility (v0.1.3)
 
 This page records the checks provided by the repository and the checks that have
 actually been executed. It is not a claim that the full package has passed
@@ -31,11 +31,20 @@ never higher than the previous solver's by more than `1e-8` in these cases.
 See [benchmark instructions](../benchmarks/README.md) for complete output and
 reproduction commands.
 
-R and Rcpp were unavailable in the development environment used to prepare this
-release. Consequently the R package installation, R test suite, rendered
-vignette and `R CMD check` results have **not yet been verified**. The workflow
-is configured for these checks, but a GitHub Actions run must actually finish
-before claiming a successful package check.
+### Package check on macOS
+
+Version 0.1.2 was checked on an Apple Silicon Mac (R 4.6.1,
+`aarch64-apple-darwin23`) using `devtools::check(document = FALSE)`. The package
+installed, loaded, and unloaded successfully. Examples, the `testthat` suite,
+S3 generic/method consistency, compiled-code checks, and vignette building and
+rebuilding passed. The check reported **0 errors, 2 warnings, and 1 note**.
+
+Both warnings came from the invalid `\v` macro in the paper reference in
+`man/fit_bbssl.Rd`. The note came from requesting the obsolete C++11 standard.
+Version 0.1.3 replaces the invalid macro with UTF-8 text and lets R select its
+default C++ standard. R is unavailable in the development environment used to
+prepare this patch, so the clean result must be confirmed by repeating the
+package check on the Mac or through GitHub Actions.
 
 ## Reproduce locally (RStudio or R terminal)
 
@@ -56,8 +65,8 @@ the package folder:
 
 ```sh
 R CMD build bbssl
-R CMD check bbssl_0.1.2.tar.gz
-R CMD INSTALL bbssl_0.1.2.tar.gz
+R CMD check bbssl_0.1.3.tar.gz
+R CMD INSTALL bbssl_0.1.3.tar.gz
 ```
 
 Then inspect the user guide in R:
@@ -71,8 +80,8 @@ vignette("bbssl-introduction", package = "bbssl")
 
 The source includes the computation, vignette, tests, substantial C++ code, S3
 constructor and validator, multiple registered methods, and documentation
-required by the STAT 600 final-package rubric. Successful installation,
-rendered vignette and test results still depend on running the R checks above.
+required by the STAT 600 final-package rubric. Installation, tests and vignette
+rendering passed on macOS for version 0.1.2; repeat the checks for version 0.1.3.
 Frequent, early commits are judged from the actual GitHub history: preserve the
 existing repository and make honest, descriptive commits. Proposal and update
 points, oral delivery and the ability to answer questions are awarded by the
